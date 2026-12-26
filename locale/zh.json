@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "微信 ClawBot 传话",
+    "description": "在 DSH 设置中开启后，会话可把问题或需要确认/授权的事项发到微信，并把用户的微信回复按会话 ID 送回原会话。",
+    "detail": "docs/DETAIL.md"
+  }
+}

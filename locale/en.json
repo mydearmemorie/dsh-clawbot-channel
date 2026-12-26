@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeChat ClawBot relay",
+    "description": "When enabled in DSH Settings, sessions can send questions or approval requests to WeChat and receive the user's reply routed back by session ID.",
+    "detail": "docs/DETAIL.md"
+  }
+}
