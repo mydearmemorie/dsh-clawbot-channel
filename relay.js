@@ -16,6 +16,7 @@ import {
   QR_API_BASE_URL,
   fetchQrCode,
   getUpdates,
+  notifyStart,
   pollQrStatus,
   sendMessage,
 } from './ilink.js'
@@ -295,7 +296,17 @@ export class WechatRelay {
     if (this.controller || !this.account) return
     const controller = new AbortController()
     this.controller = controller
+    void notifyStart(this.apiOptions).catch(() => {})
     void this.pollLoop(controller.signal)
+  }
+
+  /** Reset a stale iLink session cursor and re-establish the long-poll channel. */
+  async resetSession() {
+    this.controller?.abort()
+    this.controller = undefined
+    this.updateBuf = ''
+    await this.ctx.credentials.deleteRecord(CURSOR_KEY).catch(() => {})
+    await this.startPolling()
   }
 
   async pollLoop(signal) {
@@ -589,7 +600,7 @@ export class WechatRelay {
       ? `[会话 ${sessionId}｜可回复 ${shortId}]`
       : `[会话 ${sessionId}]`
     const body = `${header}\n${message}`
-    const response = await sendMessage({
+    const payload = {
       ...this.apiOptions,
       baseUrl: this.account.baseUrl,
       token: this.account.botToken,
@@ -604,7 +615,23 @@ export class WechatRelay {
           item_list: [{ type: 1, text_item: { text: body } }],
         },
       },
-    })
+    }
+    let response
+    try {
+      response = await sendMessage(payload)
+    } catch (error) {
+      if (!/ret=-2|prepare failed/i.test(error instanceof Error ? error.message : String(error))) throw error
+      this.ctx.logger.warn('[wechat-relay] 微信会话需要重建，重置游标后重试发送')
+      await this.resetSession()
+      try {
+        response = await sendMessage(payload)
+      } catch (retryError) {
+        if (/ret=-2|prepare failed/i.test(retryError instanceof Error ? retryError.message : String(retryError))) {
+          throw new Error('微信 ClawBot 会话已失效，请在「设置 → 微信 ClawBot 传话」重新扫码绑定')
+        }
+        throw retryError
+      }
+    }
     if (response.message_id) {
       this.sentMessages.set(String(response.message_id), { sessionId, message })
       if (this.sentMessages.size > 200) {
